@@ -1,46 +1,42 @@
 import hikari
 import lightbulb
-from typing import Optional
 
-plugin = lightbulb.Plugin('announcement')
+loader = lightbulb.Loader()
 
-def load(bot):
-    bot.add_plugin(plugin)
 
-# 4 options can be passed into command.
-
-@plugin.command
-@lightbulb.option(
-    "ping", "Role to ping with announcement.", type=hikari.Role, required=False
-)
-@lightbulb.option(
-    "image", "Announcement attachment.", type=hikari.Attachment, required=False
-)
-@lightbulb.option(
-    "channel", "Channel to post announcement to.", type=hikari.TextableChannel
-)
-@lightbulb.option("message", "The message to announce.", type=str)
-@lightbulb.command("announce", "Make an announcement!", pass_options=True)
-@lightbulb.implements(lightbulb.SlashCommand)
-async def announce(
-    ctx: lightbulb.SlashContext,
-    message: str,
-    channel: hikari.GuildTextChannel,
-    image: Optional[hikari.Attachment] = None,
-    ping: Optional[hikari.Role] = None,
-) -> None:
-    embed = hikari.Embed(
-        title="Announcement!",
-        description=message,
+@loader.command
+class Announce(
+    lightbulb.SlashCommand,
+    name="announce",
+    description="Make an announcement!",
+):
+    message = lightbulb.string("message", "The message to announce.")
+    channel = lightbulb.channel(
+        "channel",
+        "Channel to post announcement to.",
+        channel_types=[
+            hikari.ChannelType.GUILD_TEXT,
+            hikari.ChannelType.GUILD_NEWS,
+            hikari.ChannelType.GUILD_PUBLIC_THREAD,
+            hikari.ChannelType.GUILD_PRIVATE_THREAD,
+        ],
     )
-    if image:
-        embed.set_image(image)
-    await ctx.app.rest.create_message(
-        channel=channel.id,
-        content=ping.mention if ping else hikari.UNDEFINED,
-        embed=embed,
-        role_mentions=True,
-    )
-    await ctx.respond(
-        f"Announcement posted to <#{channel.id}>!", flags=hikari.MessageFlag.EPHEMERAL
-    )
+    image = lightbulb.attachment("image", "Announcement attachment.", default=None)
+    ping = lightbulb.role("ping", "Role to ping with announcement.", default=None)
+
+    @lightbulb.invoke
+    async def invoke(self, ctx: lightbulb.Context) -> None:
+        await ctx.defer(ephemeral=True)
+        embed = hikari.Embed(title="Announcement!", description=self.message)
+        if self.image:
+            embed.set_image(self.image.url)
+        await ctx.client.rest.create_message(
+            channel=self.channel.id,
+            content=self.ping.mention if self.ping else hikari.UNDEFINED,
+            embed=embed,
+            role_mentions=True,
+        )
+        await ctx.respond(
+            f"Announcement posted to <#{self.channel.id}>!",
+            ephemeral=True,
+        )

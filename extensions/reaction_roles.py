@@ -1,18 +1,25 @@
 import json
 from pathlib import Path
-from typing import Optional
 
 import hikari
 import lightbulb
 
 
-plugin = lightbulb.Plugin("ReactionRoles")
+loader = lightbulb.Loader()
 data_file = Path(__file__).resolve().parent.parent / "data" / "reaction_roles.json"
 reaction_roles: dict[str, dict[str, int]] = {}
-
-
-def load(bot: lightbulb.BotApp) -> None:
-    bot.add_plugin(plugin)
+NUMBER_EMOJIS = (
+    "1️⃣",
+    "2️⃣",
+    "3️⃣",
+    "4️⃣",
+    "5️⃣",
+    "6️⃣",
+    "7️⃣",
+    "8️⃣",
+    "9️⃣",
+    "🔟",
+)
 
 
 def emoji_key(event: hikari.GuildReactionAddEvent) -> str:
@@ -52,107 +59,131 @@ def save_reaction_roles() -> None:
 load_reaction_roles()
 
 
-@plugin.command
-@lightbulb.option("emoji5", "Fifth reaction emoji.", required=False)
-@lightbulb.option("role5", "Role for the fifth emoji.", type=hikari.Role, required=False)
-@lightbulb.option("emoji4", "Fourth reaction emoji.", required=False)
-@lightbulb.option("role4", "Role for the fourth emoji.", type=hikari.Role, required=False)
-@lightbulb.option("emoji3", "Third reaction emoji.", required=False)
-@lightbulb.option("role3", "Role for the third emoji.", type=hikari.Role, required=False)
-@lightbulb.option("emoji2", "Second reaction emoji.", required=False)
-@lightbulb.option("role2", "Role for the second emoji.", type=hikari.Role, required=False)
-@lightbulb.option("emoji1", "First reaction emoji.", required=True)
-@lightbulb.option("role1", "Role for the first emoji.", type=hikari.Role, required=True)
-@lightbulb.option("description", "Message text displayed below the title.", required=False)
-@lightbulb.option("title", "Embed title.", required=False)
-@lightbulb.option("channel", "Channel to post the reaction-role message in.", type=hikari.GuildTextChannel)
-@lightbulb.command("reactionroles", "Create a reaction-role message.", pass_options=True)
-@lightbulb.implements(lightbulb.SlashCommand)
-async def reactionroles(
-    ctx: lightbulb.SlashContext,
-    channel: hikari.GuildTextChannel,
-    title: Optional[str],
-    description: Optional[str],
-    emoji1: str,
-    role1: hikari.Role,
-    emoji2: Optional[str],
-    role2: Optional[hikari.Role],
-    emoji3: Optional[str],
-    role3: Optional[hikari.Role],
-    emoji4: Optional[str],
-    role4: Optional[hikari.Role],
-    emoji5: Optional[str],
-    role5: Optional[hikari.Role],
-) -> None:
-    mappings: list[tuple[str, hikari.Role, hikari.Emoji]] = []
-    seen_emojis: set[str] = set()
+@loader.command
+class CreateReactionRoles(
+    lightbulb.SlashCommand,
+    name="reactionroles",
+    description="Create a reaction-role message.",
+    contexts=[hikari.ApplicationContextType.GUILD],
+):
+    channel = lightbulb.channel(
+        "channel",
+        "Channel to post the reaction-role message in.",
+        channel_types=[
+            hikari.ChannelType.GUILD_TEXT,
+            hikari.ChannelType.GUILD_NEWS,
+            hikari.ChannelType.GUILD_PUBLIC_THREAD,
+            hikari.ChannelType.GUILD_PRIVATE_THREAD,
+        ],
+    )
+    roles = lightbulb.string(
+        "roles",
+        "Comma-separated role IDs; numbers are assigned automatically.",
+    )
+    title = lightbulb.string("title", "Embed title.", default=None)
+    description = lightbulb.string(
+        "description",
+        "Message text displayed below the title.",
+        default=None,
+    )
 
-    for emoji_text, role in (
-        (emoji1, role1),
-        (emoji2, role2),
-        (emoji3, role3),
-        (emoji4, role4),
-        (emoji5, role5),
-    ):
-        if emoji_text is None:
-            continue
-        if role is None:
+    @lightbulb.invoke
+    async def invoke(self, ctx: lightbulb.Context) -> None:
+        await ctx.defer(ephemeral=True)
+        role_mappings: list[tuple[str, hikari.Role, hikari.Emoji]] = []
+
+        if ctx.guild_id is None:
             await ctx.respond(
-                "Provide a role for every emoji you use.", flags=hikari.MessageFlag.EPHEMERAL
+                "Reaction roles can only be created in a server.",
+                ephemeral=True,
             )
             return
 
-        try:
-            emoji = hikari.Emoji.parse(emoji_text.strip())
-        except ValueError:
+        role_ids = [
+            role_id.strip()
+            for role_id in self.roles.replace("\n", ",").split(",")
+            if role_id.strip()
+        ]
+        if not role_ids:
+            await ctx.respond("Provide at least one role ID.", ephemeral=True)
+            return
+        if len(role_ids) > len(NUMBER_EMOJIS):
             await ctx.respond(
-                "One of the emojis is invalid.", flags=hikari.MessageFlag.EPHEMERAL
+                f"Provide no more than {len(NUMBER_EMOJIS)} roles; number reactions "
+                "are available from 1️⃣ to 🔟.",
+                ephemeral=True,
             )
             return
 
-        key = (
-            f"custom:{emoji.id}"
-            if isinstance(emoji, hikari.CustomEmoji)
-            else f"unicode:{emoji}"
+        guild_roles = {
+            int(role.id): role for role in await ctx.client.rest.fetch_roles(ctx.guild_id)
+        }
+
+        for index, role_id_text in enumerate(role_ids):
+            if role_id_text.startswith("<@&") and role_id_text.endswith(">"):
+                role_id_text = role_id_text[3:-1]
+            if not role_id_text.isdecimal():
+                await ctx.respond(
+                    f"Role ID `{role_id_text}` is invalid.",
+                    ephemeral=True,
+                )
+                return
+
+            role = guild_roles.get(int(role_id_text))
+            if role is None:
+                await ctx.respond(
+                    f"Role `{role_id_text}` was not found in this server.",
+                    ephemeral=True,
+                )
+                return
+
+            emoji = hikari.Emoji.parse(NUMBER_EMOJIS[index])
+            key = f"unicode:{emoji}"
+            role_mappings.append((key, role, emoji))
+
+        role_lines = [
+            f"{emoji.mention} - {role.mention}"
+            for _, role, emoji in role_mappings
+        ]
+        embed_description = "\n".join(
+            part
+            for part in (
+                self.description or "React to receive the corresponding roles.",
+                "\n".join(role_lines),
+            )
+            if part
         )
-        if key in seen_emojis:
+        if len(embed_description) > 4096:
             await ctx.respond(
-                "Use each emoji only once.", flags=hikari.MessageFlag.EPHEMERAL
+                "The mappings are too long for a single Discord embed.",
+                ephemeral=True,
             )
             return
 
-        seen_emojis.add(key)
-        mappings.append((key, role, emoji))
+        embed = hikari.Embed(
+            title=self.title or "Reaction Roles",
+            description=embed_description,
+            colour=0x5865F2,
+        )
+        message = await ctx.client.rest.create_message(
+            channel=self.channel.id,
+            embed=embed,
+        )
+        reaction_roles[str(message.id)] = {
+            key: role.id for key, role, _ in role_mappings
+        }
+        save_reaction_roles()
 
-    embed = hikari.Embed(
-        title=title or "Reaction Roles",
-        description=description or "React to receive the corresponding roles.",
-        colour=0x5865F2,
-    )
-    for _, role, emoji in mappings:
-        embed.add_field(name=f"{emoji.mention} - {role.mention}", value="\u200b", inline=False)
+        for _, _, emoji in role_mappings:
+            await ctx.client.rest.add_reaction(self.channel.id, message.id, emoji)
 
-    message = await ctx.app.rest.create_message(
-        channel=channel,
-        embed=embed,
-    )
-
-    message_mappings: dict[str, int] = {
-        key: role.id for key, role, _ in mappings
-    }
-    reaction_roles[str(message.id)] = message_mappings
-    save_reaction_roles()
-
-    for _, _, emoji in mappings:
-        await ctx.app.rest.add_reaction(channel, message, emoji)
-
-    await ctx.respond(
-        f"Reaction roles posted to <#{channel.id}>.",
-        flags=hikari.MessageFlag.EPHEMERAL,
-    )
+        await ctx.respond(
+            f"Reaction roles posted to <#{self.channel.id}>.",
+            ephemeral=True,
+        )
 
 
-@plugin.listener(hikari.GuildReactionAddEvent)
+@loader.listener(hikari.GuildReactionAddEvent)
 async def add_reaction_role(event: hikari.GuildReactionAddEvent) -> None:
     if event.member.is_bot:
         return
@@ -166,7 +197,7 @@ async def add_reaction_role(event: hikari.GuildReactionAddEvent) -> None:
         )
 
 
-@plugin.listener(hikari.GuildReactionDeleteEvent)
+@loader.listener(hikari.GuildReactionDeleteEvent)
 async def remove_reaction_role(event: hikari.GuildReactionDeleteEvent) -> None:
     role_id = reaction_roles.get(str(event.message_id), {}).get(emoji_key(event))
     if role_id is not None:

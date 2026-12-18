@@ -1,17 +1,10 @@
 import os
 import tweepy
 from hikari import *
-import lightbulb
 
 DISCORD_CHANNEL_ID = "997729115463487581"
 TWITTER_USER_ID = "the_grocers"
 
-plugin = lightbulb.Plugin('Twitter') # Create instance of plugin
-
-# create function load that takes in an instance of the bot application
-# and adds the plugin previously created to the bot to use wihtin discord
-def load(bot):
-    bot.add_plugin(plugin)
 
 # Initialize the Twitter API client
 auth = tweepy.OAuth1UserHandler(

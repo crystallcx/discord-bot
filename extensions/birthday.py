@@ -1,24 +1,29 @@
-import hikari
-import lightbulb
 import datetime
 
-plugin = lightbulb.Plugin('Birthdays')
+import lightbulb
+import storage
 
-def load(bot):
-    bot.add_plugin(plugin)
+loader = lightbulb.Loader()
 
-birthdays = {}
 
-@plugin.command
-@lightbulb.option('date','Please enter date of birth in format: DD/MM/YYYY')
-@lightbulb.command('setbirthday','set your birthday', pass_options=True)
-@lightbulb.implements(lightbulb.SlashCommand)
-async def setbirthday(ctx: lightbulb.Context, date: str) -> None:
-    user_id = ctx.author.id
-    try:
-        birthday = datetime.datetime.strptime(date, "%d/%m/%Y").date()
-    except (ValueError, TypeError):
-        await ctx.respond("Invalid date format. Please use the format 'DD/MM/YYYY'.")
-        return
-    birthdays[user_id] = birthday
-    await ctx.respond("Got it, I'll remember your birthday!")
+@loader.command
+class SetBirthday(
+    lightbulb.SlashCommand,
+    name="setbirthday",
+    description="Set your birthday",
+):
+    date = lightbulb.string("date", "Enter your birthday as DD/MM/YYYY.")
+
+    @lightbulb.invoke
+    async def invoke(self, ctx: lightbulb.Context) -> None:
+        try:
+            birthday = datetime.datetime.strptime(self.date, "%d/%m/%Y").date()
+        except ValueError:
+            await ctx.respond(
+                "Invalid date format. Please use the format 'DD/MM/YYYY'.",
+                ephemeral=True,
+            )
+            return
+
+        storage.set_birthday(ctx.user.id, birthday)
+        await ctx.respond("Got it, I'll remember your birthday!", ephemeral=True)
