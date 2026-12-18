@@ -1,0 +1,63 @@
+TERMS OF SERVICE
+
+Effective date: December 18, 2026
+
+These Terms of Service ("Terms") govern use of this Discord bot (the "Bot").
+By inviting or using the Bot, the user ("you") agree to these Terms.
+
+1. Use of the Bot
+
+The Bot is provided for community, entertainment, and administrative use.
+You may use the Bot only where you have permission from the server owner or
+moderators and in accordance with Discord's Terms of Service and Community
+Guidelines.
+
+2. User Responsibilities
+
+You must not use the Bot to:
+
+- Break applicable laws or Discord rules.
+- Harass, threaten, exploit, or harm other users.
+- Spam commands or intentionally disrupt the Bot or a Discord server.
+- Attempt to access, modify, or damage the Bot or its configuration.
+- Abuse roles, announcements, reminders, birthdays, or reaction-role features.
+
+Server administrators are responsible for configuring appropriate permissions
+and for the roles and channels available through the Bot.
+
+3. Availability and Modifications
+
+The Bot is provided "as is" and "as available." Features may change, be
+unavailable, or stop working at any time. The Bot owner may add, remove, or
+modify features and may stop or restrict operation without notice.
+
+4. Data and Privacy
+
+Use of the Bot is also governed by the Privacy Policy in
+resources/privacy-policy.txt. By using the Bot, you acknowledge that its
+features may process Discord IDs, server IDs, channel IDs, message IDs, role
+IDs, birthday values, reminder text, and reaction data.
+
+5. Limitation of Liability
+
+To the maximum extent permitted by law, the Bot owner is not liable for indirect,
+incidental, special, or consequential damages, loss of data, role changes,
+missed reminders, service interruptions, or actions taken from Bot commands.
+No feature is a guarantee that a reminder or role assignment will occur.
+
+6. Intellectual Property
+
+The Bot's source code and associated documentation remain subject to their
+repository license, if one is provided. Discord and the names or trademarks of
+related services remain the property of their respective owners.
+
+7. Access, Termination, and Removal
+
+The Bot owner or a server administrator may remove the Bot or disable its
+features at any time. You may stop using the Bot by removing it from a server.
+You may request deletion of applicable stored data by contacting the Bot owner.
+
+8. Changes to These Terms
+
+These Terms may be updated as the Bot changes. Continued use after an update
+means you accept the revised Terms.

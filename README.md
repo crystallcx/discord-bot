@@ -1,39 +1,65 @@
-discord bot:
-https://discord.com/developers/applications/
+# Discord Bot
 
-## Setup:
-- `python3 -m venv env`  # create virtual environment env so modules are not installed across enitre system
+A Discord bot built with Hikari and Hikari Lightbulb.
 
-Create `.env` file defining variables:
-- TWITTER_CONSUMER_KEY
-- TWITTER_CONSUMER_SECRET
-- TWITTER_ACCESS_TOKEN
-- TWITTER_ACCESS_TOKEN_SECRET
+Create and configure a bot at the
+[Discord Developer Portal](https://discord.com/developers/applications/).
 
-## Requirements:
-- python3.10
-- hikari: `python3 -m pip install -U hikari`
-- tweepy
-- hikari-lightbulb: `pip install hikari-lightbulb`
-- dotenv: `python -m pip install python-dotenv`
+## Features
 
-## To run:
-- `. env/bin/activate`  # activate virtual environment or source env/bin/activate
-- `python3 bot.py` #start bot
+| Command | Description |
+| --- | --- |
+| `/ping` | Shows the bot heartbeat latency. |
+| `/add num1 num2` | Adds two integers and responds with the result. |
+| `/echo text` | Repeats the supplied text. |
+| `/group subcommand` | Example slash command group and subcommand. |
+| `/userinfo [user]` | Displays member, account, join, and role information for a server member. |
+| `/announce message channel [image] [ping]` | Posts an embedded announcement to a selected text channel. |
+| `/reactionroles channel [title] [description] emoji1 role1 ...` | Creates an embed where reactions grant and remove the matching roles. Supports up to five emoji-role pairs. |
+| `/setbirthday date` | Saves a birthday using the `DD/MM/YYYY` format. |
+| `/reminders add reminder` | Adds a reminder for the requesting user. |
+| `/reminders show` | Lists the requesting user's saved reminders. |
 
+The bot also logs member join and leave events and prints human-authored guild
+messages to the console.
 
-## Hikari Documentation
-https://docs.hikari-py.dev/en/latest/reference/hikari/
+> Birthdays and reminders are stored in memory and reset when the bot restarts.
 
+## Setup
 
-Referred to videos in the following series:
-https://www.youtube.com/watch?v=RejwzqK6dJI
+1. Use Python 3.10.
+2. Create a virtual environment:
 
+   ```bash
+   python3 -m venv env
+   source env/bin/activate
+   ```
 
+3. Install dependencies:
 
-#
-#
-#
+   ```bash
+   python -m pip install -r requirements.txt
+   ```
+
+4. Create a `.env` file:
+
+   ```dotenv
+   BOT_TOKEN=your_discord_bot_token
+   DEFAULT_ENABLED_GUILD=your_guild_id
+   ```
+
+   `DEFAULT_ENABLED_GUILD` is optional. When set, slash commands are registered
+   only for that guild, which makes command updates faster during development.
+
+Enable the **Server Members Intent** and **Message Content Intent** in the
+Discord Developer Portal when using the corresponding bot features.
+
+## Run
+
+```bash
+source env/bin/activate
+python bot.py
+```
 
 
 ## Troubleshooting

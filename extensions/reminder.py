@@ -1,8 +1,7 @@
 import hikari
 import lightbulb
-import datetime
-
 plugin = lightbulb.Plugin('reminders')
+reminders = {}
 
 def load(bot):
     bot.add_plugin(plugin)
@@ -17,26 +16,24 @@ async def reminders(ctx):
 @reminders.child
 @lightbulb.command('show', 'Show reminders')
 @lightbulb.implements(lightbulb.SlashSubCommand)
-async def subcommand(ctx):
-    await ctx.respond('I am a subcommand!')
+async def show_reminders(ctx: lightbulb.SlashContext) -> None:
+    user_reminders = reminders.get(ctx.author.id, [])
+    description = "\n".join(f"- {reminder}" for reminder in user_reminders)
     embed = hikari.Embed(
         title="Reminders!",
-        description=message,
+        description=description or "You have no reminders.",
     )
-    await ctx.app.rest.create_message(
-        channel=channel.id,
-        content=ping.mention if ping else hikari.UNDEFINED,
-        embed=embed,
-        role_mentions=True,
-    )
-    await ctx.respond(
-        f"Announcement posted to <#{channel.id}>!", flags=hikari.MessageFlag.EPHEMERAL
-    )
+    await ctx.respond(embed)
 
 # subcommand of my_group
 @reminders.child
 @lightbulb.option('reminder', 'e.g. +$40 shoes', type = str)
-@lightbulb.command('add', 'Add reminder to list')
+@lightbulb.command('add', 'Add reminder to list', pass_options=True)
 @lightbulb.implements(lightbulb.SlashSubCommand)
-async def subcommand(ctx):
-    await ctx.respond(ctx.options.reminder)
+async def add_reminder(ctx: lightbulb.SlashContext, reminder: str) -> None:
+    reminder = reminder.strip()
+    if not reminder:
+        await ctx.respond("Reminder text cannot be empty.")
+        return
+    reminders.setdefault(ctx.author.id, []).append(reminder)
+    await ctx.respond("Reminder added.")

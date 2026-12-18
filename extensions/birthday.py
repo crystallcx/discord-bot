@@ -17,7 +17,7 @@ async def setbirthday(ctx: lightbulb.Context, date: str) -> None:
     user_id = ctx.author.id
     try:
         birthday = datetime.datetime.strptime(date, "%d/%m/%Y").date()
-    except ValueError or TypeError:
+    except (ValueError, TypeError):
         await ctx.respond("Invalid date format. Please use the format 'DD/MM/YYYY'.")
         return
     birthdays[user_id] = birthday

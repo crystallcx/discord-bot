@@ -1,6 +1,5 @@
 import hikari
 import lightbulb
-import datetime
 from typing import Optional
 
 plugin = lightbulb.Plugin('announcement')
@@ -34,7 +33,8 @@ async def announce(
         title="Announcement!",
         description=message,
     )
-    embed.set_image(image)
+    if image:
+        embed.set_image(image)
     await ctx.app.rest.create_message(
         channel=channel.id,
         content=ping.mention if ping else hikari.UNDEFINED,

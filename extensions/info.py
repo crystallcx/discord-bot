@@ -19,7 +19,7 @@ async def userinfo(
     
     assert ctx.guild_id is not None
     user = user or ctx.author
-    user = ctx.bot.cache.get_member(ctx.guild_id, user)
+    user = ctx.bot.cache.get_member(ctx.guild_id, user.id)
     if not user:
         await ctx.respond("That user is not in this server.")
         return

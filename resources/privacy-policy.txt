@@ -1,0 +1,74 @@
+PRIVACY POLICY
+
+Effective date: December 18, 2026
+
+This Privacy Policy describes how this Discord bot (the "Bot") handles data.
+By inviting or using the Bot, you acknowledge this Policy.
+
+1. Data the Bot Processes
+
+The Bot may process:
+
+- Discord user IDs, member information, usernames, display names, avatars,
+  roles, and server membership information exposed through Discord.
+- Guild, channel, message, emoji, and role IDs needed for commands and
+  reaction roles.
+- Text entered for reminder and announcement commands.
+- Birthday dates entered with `/setbirthday`.
+- Human-authored guild message content when the Message Content Intent is
+  enabled. In the current implementation, this content is printed to the
+  bot console and is not deliberately stored in a database.
+- Reaction add and remove events used to assign or remove roles.
+- Bot configuration values, including the Discord bot token, stored in the
+  server environment or a local `.env` file.
+
+2. How Data Is Used
+
+Data is used only to operate the Bot's requested features, including displaying
+member information, posting announcements, maintaining reminders and
+birthdays, creating reaction-role messages, and assigning or removing roles.
+Birthday and reminder data is currently kept in process memory. Reaction-role
+mappings are stored locally in `data/reaction_roles.json`.
+
+3. Data Storage and Retention
+
+- Birthdays and reminders are lost when the Bot process stops or restarts.
+- Reaction-role mappings remain in `data/reaction_roles.json` until they are
+  removed or the file is deleted.
+- Console output may contain guild message text or operational events and may
+  be retained by the hosting environment.
+- Discord retains data according to its own policies and is not controlled by
+  this Bot.
+
+4. Data Sharing
+
+The Bot does not intentionally sell or broker personal data. Data is sent to
+Discord as necessary to perform the Bot's API operations. It may be disclosed
+to the Bot owner or server administrators with access to the hosting environment
+or logs. Disclosure may also occur when required by law or valid legal process.
+
+5. Data Security
+
+Reasonable efforts may be taken to restrict access to logs and configuration,
+including keeping `.env` and virtual-environment files out of source control.
+No system can guarantee absolute security. The Discord bot token must remain
+secret and should be revoked through the Discord Developer Portal if exposed.
+
+6. User Choices and Data Requests
+
+Users may stop a feature by not invoking it or by removing reactions. Server
+administrators may remove the Bot or role mappings. Users may request deletion
+of data retained by the Bot owner.
+
+Because birthdays and reminders are held only in memory, restarting the Bot
+removes those records.
+
+7. Third-Party Services
+
+The Bot relies on Discord and Discord's API. Other dependencies and integrations
+must be governed by their own terms and privacy policies.
+
+8. Changes to This Policy
+
+This Policy may be updated as features or data handling change. The effective
+date will be updated when material changes are made.

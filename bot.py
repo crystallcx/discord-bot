@@ -1,24 +1,31 @@
 import os
-from typing import Optional
+from pathlib import Path
+
 from dotenv import load_dotenv
 
 import hikari
 import lightbulb
-from hikari import Intents
 
 # Load environment variables from .env file
 load_dotenv()
 
-# Access environment variables using os.environ.get()
-BOT_TOKEN = os.environ.get('BOT_TOKEN')
+BOT_TOKEN = os.environ.get("BOT_TOKEN")
+if not BOT_TOKEN:
+    raise RuntimeError("BOT_TOKEN is not set. Add it to your environment or .env file.")
 
-INTENTS = Intents.GUILD_MEMBERS | Intents.GUILDS
+guild_id = os.environ.get("DEFAULT_ENABLED_GUILD")
+default_enabled_guilds = [int(guild_id)] if guild_id else None
 
 bot = lightbulb.BotApp(
-    token = BOT_TOKEN,
-    intents=hikari.Intents.ALL_UNPRIVILEGED | hikari.Intents.MESSAGE_CONTENT, # Add this to allow bot to access message content
+    token=BOT_TOKEN,
+    intents=(
+        hikari.Intents.ALL_UNPRIVILEGED
+        | hikari.Intents.GUILD_MEMBERS
+        | hikari.Intents.GUILD_MESSAGE_REACTIONS
+        | hikari.Intents.MESSAGE_CONTENT
+    ),
     banner=None,
-    default_enabled_guilds = 997729114968555540
+    default_enabled_guilds=default_enabled_guilds,
 )
 
 @bot.listen(hikari.StartedEvent) # triggers when bot is started
@@ -28,11 +35,11 @@ async def bot_started(event): # function header
 #--- Automatic messages when users join and leave server
 @bot.listen(hikari.MemberCreateEvent)
 async def on_group_join(event):
-    print(f'{event.member} has joined the toke space.')
+    print(f'{event.member} has joined the guild.')
 
 @bot.listen(hikari.MemberDeleteEvent)
 async def on_group_remove(event):
-    print(f'{event.member} has left the toke space.')
+    print(f'{event.member} has left the guild.')
 
 
 @bot.listen(hikari.GuildMessageCreateEvent)
@@ -79,19 +86,19 @@ async def subcommand(ctx):
 @bot.command
 @lightbulb.option('num2', 'The second number', type = int)
 @lightbulb.option('num1', 'The first number', type = int)
-@lightbulb.command('add', "Add two numbers together")
+@lightbulb.command('add', "Add two numbers together", pass_options=True)
 @lightbulb.implements(lightbulb.SlashCommand)
-async def add(ctx):
-    await ctx.respond(ctx.options.num1 + ctx.options.num2)
+async def add(ctx: lightbulb.SlashContext, num1: int, num2: int) -> None:
+    await ctx.respond(num1 + num2)
 
 #----------------------------
 # Plugins and Extensions
 #----------------------------
 # load plugins from extensions/example.py
-bot.load_extensions_from('./extensions')
+bot.load_extensions_from(str(Path(__file__).resolve().parent / "extensions"))
 
 
-# if __name__ == "__main__":
-bot.run()
+if __name__ == "__main__":
+    bot.run()
 
 
