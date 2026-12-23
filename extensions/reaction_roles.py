@@ -1,7 +1,9 @@
+import asyncio
 import json
 import logging
 import os
 import tempfile
+import threading
 from pathlib import Path
 
 import hikari
@@ -10,8 +12,6 @@ import lightbulb
 logger = logging.getLogger(__name__)
 
 loader = lightbulb.Loader()
-data_file = Path(__file__).resolve().parent.parent / "data" / "reaction_roles.json"
-reaction_roles: dict[str, dict[str, int]] = {}
 NUMBER_EMOJIS = (
     "1️⃣",
     "2️⃣",
@@ -26,7 +26,16 @@ NUMBER_EMOJIS = (
 )
 
 
-def emoji_key(event: hikari.GuildReactionAddEvent | hikari.GuildReactionDeleteEvent) -> str:
+def key_for_emoji(emoji: hikari.Emoji) -> str:
+    if isinstance(emoji, hikari.CustomEmoji) or getattr(emoji, "id", None) is not None:
+        return f"custom:{emoji.id}"
+    name = getattr(emoji, "name", None) or str(emoji)
+    return f"unicode:{name}"
+
+
+def key_for_reaction_event(
+    event: hikari.GuildReactionAddEvent | hikari.GuildReactionDeleteEvent,
+) -> str:
     if event.emoji_id is not None:
         return f"custom:{event.emoji_id}"
     if event.emoji_name is not None:
@@ -34,68 +43,136 @@ def emoji_key(event: hikari.GuildReactionAddEvent | hikari.GuildReactionDeleteEv
     return ""
 
 
-def load_reaction_roles() -> None:
-    if not data_file.exists():
-        return
+class ReactionRoleStore:
+    """Thread- and async-safe store for message -> {emoji_key: role_id} mappings."""
 
-    try:
-        data = json.loads(data_file.read_text(encoding="utf-8"))
-    except (json.JSONDecodeError, OSError) as exc:
-        logger.warning("Failed to load reaction roles from %s: %s", data_file, exc)
-        return
+    def __init__(self, data_file: Path) -> None:
+        self.data_file = data_file
+        self._data: dict[str, dict[str, int]] = {}
+        self._thread_lock = threading.RLock()
+        self._async_lock = asyncio.Lock()
+        self.load()
 
-    if not isinstance(data, dict):
-        logger.warning("Invalid reaction roles JSON root in %s", data_file)
-        return
+    def load(self) -> None:
+        with self._thread_lock:
+            if not self.data_file.exists():
+                self._data = {}
+                return
 
-    loaded: dict[str, dict[str, int]] = {}
-    for message_id, mappings in data.items():
-        if not isinstance(mappings, dict):
-            continue
-        parsed: dict[str, int] = {}
-        for emoji, role_id in mappings.items():
-            if isinstance(role_id, bool):
-                continue
             try:
-                parsed[str(emoji)] = int(role_id)
-            except (TypeError, ValueError):
+                raw = json.loads(self.data_file.read_text(encoding="utf-8"))
+            except (json.JSONDecodeError, OSError) as exc:
                 logger.warning(
-                    "Skipping invalid role_id %r for message %s, emoji %s",
-                    role_id,
-                    message_id,
-                    emoji,
+                    "Failed to load reaction roles from %s: %s",
+                    self.data_file,
+                    exc,
                 )
-        if parsed:
-            loaded[str(message_id)] = parsed
+                return
 
-    reaction_roles.clear()
-    reaction_roles.update(loaded)
+            if not isinstance(raw, dict):
+                logger.warning("Invalid reaction roles JSON root in %s", self.data_file)
+                return
 
+            loaded: dict[str, dict[str, int]] = {}
+            for message_id, mappings in raw.items():
+                if not isinstance(mappings, dict):
+                    continue
+                parsed: dict[str, int] = {}
+                for emoji_key, role_id in mappings.items():
+                    if isinstance(role_id, bool):
+                        continue
+                    try:
+                        parsed[str(emoji_key)] = int(role_id)
+                    except (TypeError, ValueError):
+                        logger.warning(
+                            "Skipping invalid role_id %r for message %s, emoji %s",
+                            role_id,
+                            message_id,
+                            emoji_key,
+                        )
+                if parsed:
+                    loaded[str(message_id)] = parsed
 
-def save_reaction_roles() -> None:
-    data_file.parent.mkdir(parents=True, exist_ok=True)
-    payload = json.dumps(reaction_roles, indent=2)
+            self._data = loaded
 
-    fd, tmp_path = tempfile.mkstemp(
-        prefix=".reaction_roles_",
-        suffix=".tmp",
-        dir=data_file.parent,
-    )
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            handle.write(payload)
-            handle.flush()
-            os.fsync(handle.fileno())
-        os.replace(tmp_path, data_file)
-    except OSError:
+    def _write_atomic_unlocked(self) -> None:
+        self.data_file.parent.mkdir(parents=True, exist_ok=True)
+        payload = json.dumps(self._data, indent=2)
+
+        fd, tmp_path = tempfile.mkstemp(
+            prefix=".reaction_roles_",
+            suffix=".tmp",
+            dir=self.data_file.parent,
+        )
         try:
-            os.unlink(tmp_path)
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                handle.write(payload)
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(tmp_path, self.data_file)
         except OSError:
-            pass
-        raise
+            try:
+                os.unlink(tmp_path)
+            except OSError:
+                pass
+            raise
+
+    def save(self) -> None:
+        with self._thread_lock:
+            self._write_atomic_unlocked()
+
+    def get_role_id(self, message_id: int | str, emoji_key: str) -> int | None:
+        if not emoji_key:
+            return None
+        with self._thread_lock:
+            return self._data.get(str(message_id), {}).get(emoji_key)
+
+    async def set_message_mappings(
+        self,
+        message_id: int | str,
+        mappings: dict[str, int],
+    ) -> None:
+        async with self._async_lock:
+            def _mutate() -> None:
+                with self._thread_lock:
+                    self._data[str(message_id)] = {
+                        str(k): int(v) for k, v in mappings.items()
+                    }
+                    self._write_atomic_unlocked()
+
+            await asyncio.to_thread(_mutate)
+
+    async def remove_message(self, message_id: int | str) -> bool:
+        async with self._async_lock:
+            def _mutate() -> bool:
+                with self._thread_lock:
+                    removed = self._data.pop(str(message_id), None) is not None
+                    if removed:
+                        self._write_atomic_unlocked()
+                    return removed
+
+            return await asyncio.to_thread(_mutate)
+
+    async def remove_messages(self, message_ids: list[int | str]) -> int:
+        if not message_ids:
+            return 0
+        async with self._async_lock:
+            def _mutate() -> int:
+                with self._thread_lock:
+                    removed_count = 0
+                    for message_id in message_ids:
+                        if self._data.pop(str(message_id), None) is not None:
+                            removed_count += 1
+                    if removed_count:
+                        self._write_atomic_unlocked()
+                    return removed_count
+
+            return await asyncio.to_thread(_mutate)
 
 
-load_reaction_roles()
+store = ReactionRoleStore(
+    Path(__file__).resolve().parent.parent / "data" / "reaction_roles.json"
+)
 
 
 @loader.command
@@ -138,7 +215,6 @@ class CreateReactionRoles(
             )
             return
 
-        # Defense-in-depth permission check in addition to default_member_permissions.
         member = ctx.member
         if member is None:
             await ctx.respond("Unable to verify your permissions.", ephemeral=True)
@@ -146,10 +222,7 @@ class CreateReactionRoles(
 
         guild_roles_list = await ctx.client.rest.fetch_roles(ctx.guild_id)
         guild_roles = {int(role.id): role for role in guild_roles_list}
-        permissions = lightbulb.utils.permissions_for(
-            member,
-            guild_roles_list,
-        )
+        permissions = lightbulb.utils.permissions_for(member, guild_roles_list)
         if not (permissions & hikari.Permissions.MANAGE_ROLES):
             await ctx.respond(
                 "You need the **Manage Roles** permission to use this command.",
@@ -209,9 +282,8 @@ class CreateReactionRoles(
                 )
                 return
 
-            emoji_str = NUMBER_EMOJIS[index]
-            emoji = hikari.Emoji.parse(emoji_str)
-            key = f"unicode:{emoji_str}"
+            emoji = hikari.Emoji.parse(NUMBER_EMOJIS[index])
+            key = key_for_emoji(emoji)
             role_mappings.append((key, role, emoji))
 
         role_lines = [
@@ -258,12 +330,11 @@ class CreateReactionRoles(
             )
             return
 
-        msg_key = str(message.id)
-        reaction_roles[msg_key] = {
-            key: int(role.id) for key, role, _ in role_mappings
-        }
         try:
-            save_reaction_roles()
+            await store.set_message_mappings(
+                message.id,
+                {key: int(role.id) for key, role, _ in role_mappings},
+            )
         except OSError as exc:
             logger.exception("Failed to persist reaction roles")
             await ctx.respond(
@@ -300,7 +371,7 @@ async def add_reaction_role(event: hikari.GuildReactionAddEvent) -> None:
     if event.member is None or event.member.is_bot:
         return
 
-    role_id = reaction_roles.get(str(event.message_id), {}).get(emoji_key(event))
+    role_id = store.get_role_id(event.message_id, key_for_reaction_event(event))
     if role_id is None:
         return
 
@@ -335,7 +406,7 @@ async def remove_reaction_role(event: hikari.GuildReactionDeleteEvent) -> None:
     if bot_user is not None and event.user_id == bot_user.id:
         return
 
-    role_id = reaction_roles.get(str(event.message_id), {}).get(emoji_key(event))
+    role_id = store.get_role_id(event.message_id, key_for_reaction_event(event))
     if role_id is None:
         return
 
@@ -362,3 +433,37 @@ async def remove_reaction_role(event: hikari.GuildReactionDeleteEvent) -> None:
         )
     except hikari.HTTPError as exc:
         logger.warning("Failed to remove reaction role %s: %s", role_id, exc)
+
+
+@loader.listener(hikari.GuildMessageDeleteEvent)
+async def cleanup_deleted_message(event: hikari.GuildMessageDeleteEvent) -> None:
+    try:
+        removed = await store.remove_message(event.message_id)
+    except OSError as exc:
+        logger.warning(
+            "Failed to persist cleanup for deleted message %s: %s",
+            event.message_id,
+            exc,
+        )
+        return
+
+    if removed:
+        logger.info("Removed reaction-role mappings for deleted message %s", event.message_id)
+
+
+@loader.listener(hikari.GuildBulkMessageDeleteEvent)
+async def cleanup_bulk_deleted_messages(event: hikari.GuildBulkMessageDeleteEvent) -> None:
+    try:
+        removed_count = await store.remove_messages(list(event.message_ids))
+    except OSError as exc:
+        logger.warning(
+            "Failed to persist cleanup for bulk-deleted messages: %s",
+            exc,
+        )
+        return
+
+    if removed_count:
+        logger.info(
+            "Removed reaction-role mappings for %d bulk-deleted messages",
+            removed_count,
+        )
