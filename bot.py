@@ -68,6 +68,7 @@ async def bot_started(event: hikari.StartedEvent) -> None:
         "extensions.quote",
         "extensions.reaction_roles",
         "extensions.timezone",
+        "extensions.status",
     )
     await client.start()
 
